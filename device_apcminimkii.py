@@ -39,62 +39,136 @@ def OnDeInit():
 zone_offset_x = 0
 zone_offset_y = 0
 
-def OnNoteOn(event):
-    global zone_offset_x
-    global zone_offset_y
+boygee_mode="SELECT"
 
-    event.handled = True
-    print('Midi note on:', event.data1, " ", event.data2)
-
+def boygee_performance(event):
     flag = 1 # trigger schedule ?
     if transport.isPlaying():
         flag = 2 # trigger now ?
 
-    if (event.data1 <= 63):
-        print('Note Location: Grid Pad')
-        trackIndexBottomUpZeroSeven = (math.ceil((event.data1 + 1) / 8) - 1)
+    print('Note Location: Grid Pad')
+    trackIndexBottomUpZeroSeven = (math.ceil((event.data1 + 1) / 8) - 1)
 
-        trackIndex = (8 - trackIndexBottomUpZeroSeven) + zone_offset_y
-        blockNum = (event.data1 - (trackIndexBottomUpZeroSeven * 8)) + zone_offset_x
+    trackIndex = (8 - trackIndexBottomUpZeroSeven) + zone_offset_y
+    blockNum = (event.data1 - (trackIndexBottomUpZeroSeven * 8)) + zone_offset_x
 
-        print ('triggering track:', trackIndex, ' block:', blockNum)
+    print ('triggering track:', trackIndex, ' block:', blockNum)
 
+    print("LIVE BLOCK STATUS",playlist.getLiveBlockStatus(trackIndex, blockNum, 0))
+
+    print(playlist.getLiveLoopMode(trackIndex),"OMG")
+
+    print(boygee_mode)
+
+    if boygee_mode=="MUTE":
+        playlist.triggerLiveClip(trackIndex, -1, 2)
+        playlist.muteTrack(trackIndex)
+        return
+    
+    playlist.muteTrack(trackIndex,1)
+
+    if playlist.getLiveBlockStatus(trackIndex, blockNum, 1)!=2 or playlist.getLiveLoopMode(trackIndex)==1:
+        print("NOT PLAYING")
         playlist.triggerLiveClip(trackIndex, blockNum, flag, -1)
+    else:
+        print("PLAYING")
+        if boygee_mode=="SELECT":
+            print("PLAYING SELECT")
+            playlist.triggerLiveClip(trackIndex, blockNum, 2)
+        else:
+            playlist.triggerLiveClip(trackIndex, -1, flag)
+    if boygee_mode!="SELECT":
+        print("REFRESHING")
         playlist.refreshLiveClips()
 
-    if event.data1 == 100:
+def boygee_side_buttons(event):
+    global boygee_mode
+    print(event.data1,"EVENT DATA",event.data1 == 114)
+    if event.data1 == 0x70:
+        boygee_mode="CLIP"
+    elif event.data1 == 0x72:
+        boygee_mode = "MUTE"
+    elif event.data1 == 116:
+        boygee_mode="SELECT"
+    elif event.data1 == 118:
+        boygee_mode="NOTE"
+    elif event.data1 == 119:
         if transport.isPlaying():
             transport.stop()
         else:
             transport.start()
 
-    if event.data1 >= 104 and event.data1 <= 107:
+    print(boygee_mode,"BOYGEE")
+
+
+    for i in range(0x70,0x77):
+        device.midiOutMsg(0x90 + (i << 8) + (0 << 16))
+    device.midiOutMsg(0x90 + (event.data1 << 8) + (1 << 16))
+
+
+
+def OnControlChange(event):
+    print(event.data2)
+
+def OnNoteOn(event):
+    global zone_offset_x
+    global zone_offset_y
+    global boygee_mode
+
+    # print(boygee_mode)
+    # print(playlist.getLiveStatus)
+
+    if boygee_mode=="NOTE":
+        return
+    event.handled = True
+    print('Midi note on:', event.data1, " ", event.data2)
+
+    # if event.data1 == 100:
+    #     if transport.isPlaying():
+    #         transport.stop()
+    #     else:
+    #         transport.start()
+
+    ###ARROW Buttons
+    if event.data1 >= 104 and event.data1 <= 107: #ARROW Buttons
         if event.data1 == 104 and zone_offset_y > 0:
             zone_offset_y -= 1
-        if event.data1 == 105:
+        elif event.data1 == 105:
             zone_offset_y += 1
-        if event.data1 == 106 and zone_offset_x > 0:
+        elif event.data1 == 106 and zone_offset_x > 0:
             zone_offset_x -= 1
-        if event.data1 == 107:
+        elif event.data1 == 107:
             zone_offset_x += 1
 
         print('New Zone Offsets: ', zone_offset_x, zone_offset_y)
 
         playlist.liveDisplayZone(0 + zone_offset_x, 1 + zone_offset_y, 8 + zone_offset_x, 9 + zone_offset_y)
 
-    if event.data1 >= 112 and event.data1 <= 119:
+    ###SIDE BUTTONS
+    if event.data1 >= 112 and event.data1 <= 119: #Side Buttons
+        boygee_side_buttons(event)
 
-        trackIndex = event.data1 - (112 - 1)  + zone_offset_y
 
-        print('Muting track: ', trackIndex)
+    ###MAIN BUTTONS
+    if (event.data1 <= 63) and boygee_mode in ["SELECT","CLIP","MUTE"]:
+        boygee_performance(event)
 
-        playlist.triggerLiveClip(trackIndex, -1, flag)
-        playlist.refreshLiveClips()
+    # if event.data1 >= 112 and event.data1 <= 119: #Side Buttons
+
+    #     trackIndex = event.data1 - (112 - 1)  + zone_offset_y
+
+    #     print('Muting track: ', trackIndex)
+
+    #     playlist.triggerLiveClip(trackIndex, -1, flag)
+    #     playlist.refreshLiveClips()
 
     updateLights()
 
 
 def OnNoteOff(event):
+    if boygee_mode=="NOTE":
+        return
+    # print(event.data1)
     event.handled = True
 
 
